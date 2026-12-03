@@ -103,13 +103,25 @@
           ></image>
           <text class="add-label">上班时间</text>
         </view>
-        <picker
-          mode="time"
-          :value="form.onDutyTime"
-          @change="onTimeChange('onDutyTime', $event)"
-        >
-          <text class="add-value">{{ form.onDutyTime }}</text>
-        </picker>
+        <view class="time-field">
+          <picker
+            mode="time"
+            :value="timeValue('onDutyTime')"
+            @change="onTimeChange('onDutyTime', $event)"
+          >
+            <text
+              class="add-value"
+              :class="{ 'value-empty': !form.onDutyTime }"
+              >{{ form.onDutyTime || '--:--' }}</text
+            >
+          </picker>
+          <view
+            class="time-clear"
+            v-if="form.onDutyTime"
+            @tap="onClearTime('onDutyTime')"
+            >✕</view
+          >
+        </view>
       </view>
       <view class="add-row">
         <view class="add-label-wrap">
@@ -120,13 +132,25 @@
           ></image>
           <text class="add-label">下班时间</text>
         </view>
-        <picker
-          mode="time"
-          :value="form.offDutyTime"
-          @change="onTimeChange('offDutyTime', $event)"
-        >
-          <text class="add-value">{{ form.offDutyTime }}</text>
-        </picker>
+        <view class="time-field">
+          <picker
+            mode="time"
+            :value="timeValue('offDutyTime')"
+            @change="onTimeChange('offDutyTime', $event)"
+          >
+            <text
+              class="add-value"
+              :class="{ 'value-empty': !form.offDutyTime }"
+              >{{ form.offDutyTime || '--:--' }}</text
+            >
+          </picker>
+          <view
+            class="time-clear"
+            v-if="form.offDutyTime"
+            @tap="onClearTime('offDutyTime')"
+            >✕</view
+          >
+        </view>
       </view>
       <view class="add-row">
         <view class="add-label-wrap">
@@ -168,15 +192,19 @@
               <text class="t">-</text>
               <text class="t">{{ formatTimeStr(item.offDutyTime) }}</text>
             </view>
-            <view class="entry-note" v-if="item.workHours > 0">
+            <view class="entry-note" v-if="isInProgress(item)">
+              <text class="in-progress-tag">进行中</text>
+            </view>
+            <view class="entry-note" v-else-if="item.workHours > 0">
               <text class="entry-att-btn">{{ attText(item.attendance) }}</text>
               当日工时 {{ Number(item.workHours).toFixed(2) }} 小时
             </view>
           </view>
-          <view class="entry-hours">
+          <view class="entry-hours" v-if="!isInProgress(item)">
             <text class="num">{{ Number(item.workHours).toFixed(1) }}</text>
             <text class="unit">H</text>
           </view>
+          <view class="entry-hours" v-else>--</view>
         </view>
       </view>
       <view class="entry-empty" v-else>本月还没有考勤记录</view>
@@ -187,6 +215,7 @@
 <script>
 import {
   formatDate,
+  formatTime,
   getRecord,
   getMonthRecords,
   loadMonthRecords,
@@ -197,6 +226,7 @@ import {
   loadDueOverride,
   calcWorkHours,
   saveRecord,
+  completedRecords,
 } from '@/utils/worklog.js'
 
 export default {
@@ -211,8 +241,8 @@ export default {
       attendanceIndex: 2,
       form: {
         date: formatDate(now),
-        onDutyTime: '09:00',
-        offDutyTime: '18:00',
+        onDutyTime: '',
+        offDutyTime: '',
       },
       standardHours: 8,
       goalHours: 10,
@@ -235,7 +265,7 @@ export default {
         : calcDueDays(this.year, this.month)
     },
     days() {
-      return this.list.reduce((sum, r) => {
+      return completedRecords(this.list).reduce((sum, r) => {
         const a = r.attendance
         // 加班/半天按比例，全天为 1；无字段的历史记录按 1 天算
         if (a === 0) return sum
@@ -244,12 +274,15 @@ export default {
       }, 0)
     },
     totalHours() {
-      return this.list
+      return completedRecords(this.list)
         .reduce((sum, r) => sum + Number(r.workHours || 0), 0)
         .toFixed(1)
     },
     totalHoursNum() {
-      return this.list.reduce((sum, r) => sum + Number(r.workHours || 0), 0)
+      return completedRecords(this.list).reduce(
+        (sum, r) => sum + Number(r.workHours || 0),
+        0,
+      )
     },
     avgHours() {
       const daysNum = Number(this.days) || 0
@@ -271,7 +304,7 @@ export default {
     },
     overTimeNum() {
       let total = 0
-      this.list.forEach((r) => {
+      completedRecords(this.list).forEach((r) => {
         const h = Number(r.workHours || 0)
         // 出勤类型为「加班」时，当天全部工时均计入加班时长
         if (r.attendance === 0) {
@@ -314,18 +347,31 @@ export default {
     onTimeChange(field, e) {
       this.form[field] = e.detail.value
     },
+    timeValue(field) {
+      return this.form[field] || formatTime()
+    },
+    onClearTime(field) {
+      this.form[field] = ''
+    },
+    isInProgress(item) {
+      return !!(item && item.onDutyTime && !item.offDutyTime)
+    },
     onAttendanceChange(e) {
       this.attendanceIndex = Number(e.detail.value)
     },
     applyRecordToForm() {
       const r = getRecord(this.form.date)
-      this.form.onDutyTime = r && r.onDutyTime ? r.onDutyTime : '09:00'
-      this.form.offDutyTime = r && r.offDutyTime ? r.offDutyTime : '18:00'
+      this.form.onDutyTime = r && r.onDutyTime ? r.onDutyTime : ''
+      this.form.offDutyTime = r && r.offDutyTime ? r.offDutyTime : ''
       if (r && r.attendance === 0) this.attendanceIndex = 0
       else if (r && r.attendance === 0.5) this.attendanceIndex = 1
       else this.attendanceIndex = 2
     },
     async saveEntry() {
+      if (!this.form.onDutyTime && !this.form.offDutyTime) {
+        uni.showToast({ title: '请至少填写上班或下班时间', icon: 'none' })
+        return
+      }
       const attendance = [0, 0.5, 1][this.attendanceIndex]
       const fullDay = attendance === 1
       const record = {
@@ -481,6 +527,26 @@ export default {
   color: #2a333d;
   font-weight: 500;
 }
+.add-value.value-empty {
+  color: #aab3c0;
+  font-weight: 400;
+}
+.time-field {
+  display: flex;
+  align-items: center;
+}
+.time-clear {
+  width: 40rpx;
+  height: 40rpx;
+  margin-left: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  color: #aab3c0;
+  background: rgba(180, 190, 210, 0.2);
+  border-radius: 50%;
+}
 .add-btn {
   margin-top: 34rpx;
   width: 100%;
@@ -555,6 +621,13 @@ export default {
   border-radius: 8rpx;
   padding: 2rpx 10rpx;
   margin-right: 10rpx;
+}
+.in-progress-tag {
+  font-size: 19rpx;
+  color: #a8894c;
+  background: #f7f0e2;
+  border-radius: 8rpx;
+  padding: 2rpx 10rpx;
 }
 .entry-hours {
   display: flex;

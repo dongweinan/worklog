@@ -1,7 +1,7 @@
 // 后端接口封装（与 docs/backend-api.md 一致）
 // 统一前缀 /api，除登录外均需 Authorization: Bearer <token>
 
-const BASE_URL = 'http://47.94.237.203:8899'
+const BASE_URL = 'https://worklog.dongweinan.cn'
 const TOKEN_KEY = 'worklog_token'
 
 let loginPromise = null

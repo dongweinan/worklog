@@ -231,6 +231,17 @@ export async function punch(type, date = new Date()) {
   return record
 }
 
+// 判断记录是否已完成打卡（上班与下班时间均已记录）
+// 只打了上班卡未下班视为「进行中」，不参与任何统计
+export function isCompletedRecord(record) {
+  return !!(record && record.onDutyTime && record.offDutyTime)
+}
+
+// 过滤出已完成打卡的记录，用于统计汇总（进行中的记录整体剔除）
+export function completedRecords(records) {
+  return (records || []).filter(isCompletedRecord)
+}
+
 // 计算工时（小时），仅全天（fullDay=true）扣除午休时长
 // 午休扣除时长 lunchHours 在设置中可配，0 表示不扣
 export function calcWorkHours(onTime, offTime, fullDay = true) {

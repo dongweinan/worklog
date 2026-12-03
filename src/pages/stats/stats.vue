@@ -52,7 +52,7 @@
     <!-- 柱状图 -->
     <view class="glass-card">
       <text class="glass-title">每日工时分布</text>
-      <view class="chart" v-if="list.length">
+      <view class="chart" v-if="barList.length">
         <view class="bar-col" v-for="item in barList" :key="item.key">
           <view class="bar-shell">
             <view
@@ -76,6 +76,7 @@ import {
   loadMonthRecords,
   getSettings,
   loadSettings,
+  completedRecords,
 } from '@/utils/worklog.js'
 
 export default {
@@ -100,11 +101,12 @@ export default {
       )
     },
     days() {
-      // 加班（attendance===0）不算出勤
-      return this.list.filter((r) => r.onDutyTime && r.attendance !== 0).length
+      // 加班（attendance===0）不算出勤；进行中的记录不计入
+      return completedRecords(this.list).filter((r) => r.attendance !== 0)
+        .length
     },
     totalHours() {
-      return this.list
+      return completedRecords(this.list)
         .reduce((sum, r) => sum + Number(r.workHours || 0), 0)
         .toFixed(1)
     },
@@ -114,7 +116,7 @@ export default {
     },
     overtimeText() {
       let total = 0
-      this.list.forEach((r) => {
+      completedRecords(this.list).forEach((r) => {
         const h = Number(r.workHours || 0)
         // 出勤类型为「加班」时，当天全部工时均计入加班时长
         if (r.attendance === 0) {
@@ -126,12 +128,13 @@ export default {
       return total.toFixed(1)
     },
     barList() {
-      if (!this.list.length) return []
+      const done = completedRecords(this.list)
+      if (!done.length) return []
       const max = Math.max(
-        ...this.list.map((r) => Number(r.workHours || 0)),
+        ...done.map((r) => Number(r.workHours || 0)),
         this.standardHours,
       )
-      return this.list
+      return done
         .map((r) => {
           const [, m, d] = r.date.split('-').map(Number)
           const w = new Date(this.year, m - 1, d).getDay()

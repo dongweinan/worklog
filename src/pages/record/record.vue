@@ -35,13 +35,23 @@
           </view>
           <view class="row-note" v-if="item.attendance !== undefined">
             <text class="att-tag">{{ attText(item.attendance) }}</text>
+            <text class="in-progress-tag" v-if="isInProgress(item)"
+              >进行中</text
+            >
             <text v-if="item.note">{{ item.note }}</text>
           </view>
         </view>
 
-        <view class="row-hours" :class="{ met: Number(item.workHours) >= 8 }">
+        <view
+          class="row-hours"
+          :class="{ met: Number(item.workHours) >= 8 }"
+          v-if="!isInProgress(item)"
+        >
           <text class="num">{{ Number(item.workHours).toFixed(1) }}</text>
           <text class="unit">H</text>
+        </view>
+        <view class="row-hours" v-else>
+          <text class="num in-progress-num">--</text>
         </view>
       </view>
     </view>
@@ -74,13 +84,25 @@
             ></image>
             <text class="edit-label">上班时间</text>
           </view>
-          <picker
-            mode="time"
-            :value="editForm.onDutyTime"
-            @change="onEditTime('onDutyTime', $event)"
-          >
-            <text class="edit-value">{{ editForm.onDutyTime }}</text>
-          </picker>
+          <view class="time-field">
+            <picker
+              mode="time"
+              :value="timeValue('onDutyTime')"
+              @change="onEditTime('onDutyTime', $event)"
+            >
+              <text
+                class="edit-value"
+                :class="{ 'value-empty': !editForm.onDutyTime }"
+                >{{ editForm.onDutyTime || '--:--' }}</text
+              >
+            </picker>
+            <view
+              class="time-clear"
+              v-if="editForm.onDutyTime"
+              @tap="onClearEditTime('onDutyTime')"
+              >✕</view
+            >
+          </view>
         </view>
         <view class="edit-row">
           <view class="edit-label-wrap">
@@ -91,13 +113,25 @@
             ></image>
             <text class="edit-label">下班时间</text>
           </view>
-          <picker
-            mode="time"
-            :value="editForm.offDutyTime"
-            @change="onEditTime('offDutyTime', $event)"
-          >
-            <text class="edit-value">{{ editForm.offDutyTime }}</text>
-          </picker>
+          <view class="time-field">
+            <picker
+              mode="time"
+              :value="timeValue('offDutyTime')"
+              @change="onEditTime('offDutyTime', $event)"
+            >
+              <text
+                class="edit-value"
+                :class="{ 'value-empty': !editForm.offDutyTime }"
+                >{{ editForm.offDutyTime || '--:--' }}</text
+              >
+            </picker>
+            <view
+              class="time-clear"
+              v-if="editForm.offDutyTime"
+              @tap="onClearEditTime('offDutyTime')"
+              >✕</view
+            >
+          </view>
         </view>
         <view class="edit-row">
           <view class="edit-label-wrap">
@@ -134,6 +168,7 @@
 
 <script>
 import {
+  formatTime,
   getMonthRecords,
   loadMonthRecords,
   getSettings,
@@ -219,13 +254,19 @@ export default {
     },
     openEdit(item) {
       this.editForm.date = item.date
-      this.editForm.onDutyTime = item.onDutyTime || '09:00'
-      this.editForm.offDutyTime = item.offDutyTime || '18:00'
+      this.editForm.onDutyTime = item.onDutyTime || ''
+      this.editForm.offDutyTime = item.offDutyTime || ''
       const a = item.attendance
       if (a === 0) this.editAttendanceIndex = 0
       else if (a === 0.5) this.editAttendanceIndex = 1
       else this.editAttendanceIndex = 2
       this.showEdit = true
+    },
+    isInProgress(item) {
+      return !!(item && item.onDutyTime && !item.offDutyTime)
+    },
+    onClearEditTime(field) {
+      this.editForm[field] = ''
     },
     closeEdit() {
       this.showEdit = false
@@ -233,10 +274,17 @@ export default {
     onEditTime(field, e) {
       this.editForm[field] = e.detail.value
     },
+    timeValue(field) {
+      return this.editForm[field] || formatTime()
+    },
     onEditAttendance(e) {
       this.editAttendanceIndex = Number(e.detail.value)
     },
     async saveEdit() {
+      if (!this.editForm.onDutyTime && !this.editForm.offDutyTime) {
+        uni.showToast({ title: '请至少填写上班或下班时间', icon: 'none' })
+        return
+      }
       const attendance = [0, 0.5, 1][this.editAttendanceIndex]
       const fullDay = attendance === 1
       const record = {
@@ -437,6 +485,19 @@ export default {
   padding: 2rpx 12rpx;
   margin-right: 12rpx;
 }
+.in-progress-tag {
+  display: inline-block;
+  font-size: 19rpx;
+  color: #c88a2d;
+  background: rgba(255, 149, 0, 0.12);
+  border-radius: 8rpx;
+  padding: 2rpx 12rpx;
+  margin-right: 12rpx;
+}
+.in-progress-num {
+  color: #c7c7cc !important;
+  font-weight: 500;
+}
 
 /* 编辑弹层 */
 .mask {
@@ -495,6 +556,26 @@ export default {
   font-size: 28rpx;
   font-weight: 600;
   color: #007aff;
+}
+.edit-value.value-empty {
+  color: #c7c7cc;
+  font-weight: 400;
+}
+.time-field {
+  display: flex;
+  align-items: center;
+}
+.time-clear {
+  width: 40rpx;
+  height: 40rpx;
+  margin-left: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  color: #aab3c0;
+  background: rgba(180, 190, 210, 0.2);
+  border-radius: 50%;
 }
 .edit-work {
   text-align: center;
